@@ -1,6 +1,5 @@
 import os
 import sqlite3
-import shutil
 from datetime import datetime
 from telegram import Update, ReplyKeyboardMarkup
 from telegram.ext import (
@@ -11,16 +10,7 @@ import config
 from elevenlabs import ElevenLabs
 import openai
 
-# ---- Проверка pydub и ffmpeg ----
-try:
-    from pydub import AudioSegment
-    PYDUB_AVAILABLE = True
-except ImportError:
-    PYDUB_AVAILABLE = False
-
-FFMPEG_AVAILABLE = shutil.which("ffmpeg") is not None
-
-# ---- Инициализация ----
+# ---- Инициализация клиентов ----
 openai.api_key = config.OPENAI_API_KEY
 eleven_client = ElevenLabs(api_key=config.ELEVENLABS_API_KEY)
 
@@ -140,7 +130,6 @@ async def story_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def story_name(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data['story_name'] = update.message.text.strip()
-    # Показываем кнопки с примерами тем
     keyboard = [[topic] for topic in TOPIC_EXAMPLES]
     reply_markup = ReplyKeyboardMarkup(keyboard, one_time_keyboard=True, resize_keyboard=True)
     await update.message.reply_text(
@@ -211,25 +200,6 @@ async def story_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
             output_format="mp3_44100_128",
         )
         audio_bytes = b"".join(audio_gen)
-
-        # ---- Фоновая музыка (если всё есть) ----
-        if PYDUB_AVAILABLE and FFMPEG_AVAILABLE and os.path.exists("background.mp3"):
-            try:
-                temp_voice = "temp_voice.mp3"
-                with open(temp_voice, "wb") as f:
-                    f.write(audio_bytes)
-                voice_audio = AudioSegment.from_mp3(temp_voice)
-                bg_audio = AudioSegment.from_mp3("background.mp3")
-                bg_audio = bg_audio[:len(voice_audio)]
-                bg_audio = bg_audio - 12
-                mixed = voice_audio.overlay(bg_audio)
-                mixed.export("temp_mixed.mp3", format="mp3")
-                with open("temp_mixed.mp3", "rb") as f:
-                    audio_bytes = f.read()
-                os.remove(temp_voice)
-                os.remove("temp_mixed.mp3")
-            except Exception:
-                pass
 
         # ---- Сохраняем аудио ----
         os.makedirs("stories_audio", exist_ok=True)
